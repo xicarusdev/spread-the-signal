@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>SpreadTheSignal</AssemblyName>
+    <Version>1.0.0</Version>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="SPTarkov.Server.Core"><HintPath>$(SPT_RUNTIME)/SPTarkov.Server.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SPTarkov.DI"><HintPath>$(SPT_RUNTIME)/SPTarkov.DI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SPTarkov.Common"><HintPath>$(SPT_RUNTIME)/SPTarkov.Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SemanticVersioning"><HintPath>$(SPT_RUNTIME)/SemanticVersioning.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="WTT-ServerCommonLib"><HintPath>$(SPT_RUNTIME)/user/mods/WTT-ServerCommonLib/WTT-ServerCommonLib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(SPT_RUNTIME)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Spectre.Console"><HintPath>$(SPT_RUNTIME)/Spectre.Console.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Spectre.Console.Ansi"><HintPath>$(SPT_RUNTIME)/Spectre.Console.Ansi.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
