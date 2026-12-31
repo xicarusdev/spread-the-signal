@@ -9,9 +9,10 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace SpreadTheSignal;
 
+// Register our ammunition before the items which consume it. Box templates
+// reference the rounds, and must exist before trader assortments and quests.
 [Injectable(TypePriority = OnLoadOrder.Preload + 3)]
-public sealed class Rimfire(WTTServerCommonLib.WTTServerCommonLib wttCommon,
-    TemplateTable templates, ItemHelper items) : IOnLoad
+public sealed class Rimfire(WTTServerCommonLib.WTTServerCommonLib wttCommon, TemplateTable templates, ItemHelper items) : IOnLoad
 {
     public async Task OnLoadAsync(CancellationToken cancellationToken)
     {
@@ -40,22 +41,23 @@ internal static class PrintedBox
 
     internal static void Fill(string recipe, List<Item> group)
     {
-        var (boxId, contentId) = recipe switch
+        var(boxId, contentId) = recipe switch
         {
             "b2da1d37da8ae87d266ba54e" => ("e7d104f6b317706793b6d9e2", "66b7a6ec1459d20d1be09d79"),
             "2e9dbce4f0b8c6da79a5f2b3" => ("8cf3e5e4e71df2d5912903c4", "d47f7afb9ce669ffa2f3fdb0"),
-            _ => throw new InvalidOperationException("Unrecognized box recipe")
-        };
-        if (items == null || table == null) throw new InvalidOperationException("Printer services are not available");
+            _ => throw new InvalidOperationException("Unrecognized box recipe")};
+        if (items == null || table == null)
+            throw new InvalidOperationException("Printer services are not available");
         FillGroup(items, table, group, boxId, contentId);
     }
 
     internal static void FillGroup(ItemHelper items, TemplateTable table, List<Item> group, string boxId, string contentId)
     {
-        if (group.Count != 1 || group[0].Template.ToString() != boxId ||
-            !table.Items.TryGetValue(group[0].Template, out var box) ||
-            !table.Items.TryGetValue(new MongoId(contentId), out var round) ||
-            round.Properties?.StackMaxSize is not > 0)
+        if (group.Count != 1
+            || group[0].Template.ToString() != boxId
+            || !table.Items.TryGetValue(group[0].Template, out var box)
+            || !table.Items.TryGetValue(new MongoId(contentId), out var round)
+            || round.Properties?.StackMaxSize is not > 0)
             throw new InvalidOperationException("Printer box or contents unavailable");
         var slot = box.Properties?.StackSlots?.SingleOrDefault();
         var filter = slot?.Properties?.Filters?.SingleOrDefault()?.Filter;
@@ -64,13 +66,17 @@ internal static class PrintedBox
             throw new InvalidOperationException("Incorrect printer box contents");
         items.AddCartridgesToAmmoBox(group, box);
         var children = group.Skip(1).ToList();
-        if (children.Any(i => i.ParentId != group[0].Id.ToString() || i.SlotId != "cartridges" ||
-                i.Template.ToString() != contentId || i.Upd?.StackObjectsCount is not > 0) ||
-            children.Sum(i => i.Upd!.StackObjectsCount) != count)
+        if (children.Any(i => i.ParentId != group[0].Id.ToString()
+            || i.SlotId != "cartridges"
+            || i.Template.ToString() != contentId
+            || i.Upd?.StackObjectsCount is not > 0)
+            || children.Sum(i => i.Upd!.StackObjectsCount) != count)
             throw new InvalidOperationException("Incorrect printer box quantity");
     }
 }
 
+// SPT purchases clone an offer and its child rows. Unlike mail delivery,
+// buying an empty root does not fill its StackSlots automatically.
 [Injectable(TypePriority = OnLoadOrder.TraderCallbacks - 1)]
 public sealed class BoxOffers(TradersTable traders, TemplateTable templates, ItemHelper items) : IOnLoad
 {
@@ -87,19 +93,29 @@ public sealed class BoxOffers(TradersTable traders, TemplateTable templates, Ite
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
-        foreach (var (merchant, offer, box, round) in Packs)
+        foreach (var(merchant, offer, box, round)in Packs)
         {
-            if (!traders.TryGetValue(new MongoId(merchant), out var trader) || trader.Assort?.Items is not { } rows) continue;
-            var root = rows.FirstOrDefault(x => x.Id.ToString() == offer && x.Template.ToString() == box && x.ParentId == "hideout");
-            if (root == null || rows.Any(x => x.ParentId == offer)) continue;
-            var group = new List<Item> { root };
+            if (!traders.TryGetValue(new MongoId(merchant), out var trader) || trader.Assort?.Items is not { } rows)
+                continue;
+            var root = rows.FirstOrDefault(x => x.Id.ToString() == offer
+                && x.Template.ToString() == box
+                && x.ParentId == "hideout");
+            if (root == null || rows.Any(x => x.ParentId == offer))
+                continue;
+            var group = new List<Item>
+            {
+                root
+            };
             PrintedBox.FillGroup(items, templates, group, box, round);
             rows.AddRange(group.Skip(1));
         }
+
         return Task.CompletedTask;
     }
 }
 
+// Accept the subset registered in the current game. Never append absent IDs,
+// require a particular mod, change defaults, or expand unrelated weapon filters.
 [Injectable(TypePriority = int.MaxValue - 84)]
 public sealed class RimfireCompatibility(TemplateTable templates) : IOnLoad
 {
@@ -132,21 +148,26 @@ public sealed class RimfireCompatibility(TemplateTable templates) : IOnLoad
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
-        var extra = AdditionalRounds.Select(id => new MongoId(id))
-            .Where(id => templates.Items.TryGetValue(id, out var item) && item.Parent == Ammo &&
-                         item.Properties?.Caliber == "Caliber22LR").ToArray();
-        if (extra.Length == 0) return Task.CompletedTask;
+        var extra = AdditionalRounds.Select(id => new MongoId(id)).Where(id => templates.Items.TryGetValue(id, out var item)
+            && item.Parent == Ammo
+            && item.Properties?.Caliber == "Caliber22LR").ToArray();
+        if (extra.Length == 0)
+            return Task.CompletedTask;
 
         foreach (var id in OurItems)
         {
-            if (!templates.Items.TryGetValue(new MongoId(id), out var item) || item.Properties == null) continue;
+            if (!templates.Items.TryGetValue(new MongoId(id), out var item) || item.Properties == null)
+                continue;
             foreach (var chamber in item.Properties.Chambers ?? [])
-                foreach (var f in chamber.Properties?.Filters ?? [])
-                    if (f.Filter?.Contains(Standard) == true) f.Filter.UnionWith(extra);
+                foreach (var slotFilter in chamber.Properties?.Filters ?? [])
+                    if (slotFilter.Filter?.Contains(Standard) == true)
+                        slotFilter.Filter.UnionWith(extra);
             foreach (var stack in item.Properties.Cartridges ?? [])
-                foreach (var f in stack.Properties?.Filters ?? [])
-                    if (f.Filter?.Contains(Standard) == true) f.Filter.UnionWith(extra);
+                foreach (var slotFilter in stack.Properties?.Filters ?? [])
+                    if (slotFilter.Filter?.Contains(Standard) == true)
+                        slotFilter.Filter.UnionWith(extra);
         }
+
         return Task.CompletedTask;
     }
 }
