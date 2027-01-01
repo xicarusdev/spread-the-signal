@@ -34,7 +34,7 @@ public record ModMetadata : IModMetadata
     public string Name { get; init; } = "SpreadTheSignal";
     public string Author { get; init; } = "xicarus";
     public List<string>? Contributors { get; init; } = [];
-    public Version Version { get; init; } = new("1.0.0");
+    public Version Version { get; init; } = new("1.0.1");
     public Range SptVersion { get; init; } = new("~5.0.0");
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; } = [];
@@ -59,7 +59,7 @@ public class Plugin(WTTServerCommonLib.WTTServerCommonLib wttCommon, ILogger<Plu
         await wttCommon.CustomHideoutRecipeService.CreateHideoutRecipes(assembly);
         await wttCommon.CustomQuestService.CreateCustomQuests(assembly); // Mechanic's Spread the Signal line (quests.py)
         await wttCommon.CustomLootspawnService.CreateCustomLootSpawns(assembly); // the P1S and the AMS on the maps (printer_spawns.py)
-        log.LogInformation("Spread the Signal 1.0.0 loaded core items, recipes and quests");
+        log.LogInformation("Spread the Signal 1.0.1 loaded core items, recipes and quests");
         await wttCommon.CustomAssortSchemeService.CreateCustomAssortSchemes(assembly); // vanilla items at traders (the bare AUG stocks: nylaug_server.py)
     }
 }

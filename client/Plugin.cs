@@ -30,7 +30,7 @@ public class PrinterWatch : MonoBehaviour
     void Update() => Plugin.EachFrame();
 }
 
-[BepInPlugin("com.xicarus.spreadthesignal", "xicarus-SpreadTheSignal", "1.0.0")]
+[BepInPlugin("com.xicarus.spreadthesignal", "xicarus-SpreadTheSignal", "1.0.1")]
 public class Plugin : BasePlugin
 {
     public const EAreaType Area = (EAreaType)28;
@@ -153,6 +153,7 @@ public class Plugin : BasePlugin
         new PrinterAreaIcon().Enable();
         new ConsumptionPatch().Enable();
         new SpoolTimePatch().Enable();
+        new SpoolClosePatch().Enable();
         new PrinterScenePatch().Enable();
         new PrintPatch().Enable();
         new AreaHighlight().Enable();
@@ -415,14 +416,29 @@ public class Plugin : BasePlugin
         }
     }
 
+    // The printers and the dry box stand outside the hideout's scene, so the game does not unload them with it. Left alone
+    // they turned up in raids at the same coordinates, without their textures.
+    static void LeaveHideout()
+    {
+        built = null;
+        spawned++; // a printer that is still loading is thrown away
+        ClearStaged();
+        Desk.Clear();
+        hiddenByBench.Clear();
+        movedByBench.Clear();
+        if (printer != null)
+            Destroy(printer);
+        printer = null;
+        if (table != null)
+            Destroy(table);
+        table = null;
+    }
+
     void WatchStep()
     {
         SmokeIcon.Step();
-        if (Scene == null && activeBench != null)
-        {
-            built = null;
-            ClearStaged();
-        }
+        if (Scene == null && (activeBench != null || printer != null || table != null))
+            LeaveHideout();
 
         {
             Painter.Fetch();
@@ -3445,6 +3461,21 @@ public static class PrinterData
         return due;
     }
 
+    // While the game still loads, at the start and after a raid, it drops the items an answer brings: they would lie in the stash
+    // on the server only. The menu or the hideout has to have been up for a moment before anything is handed over unasked.
+    static double menuSince = -1;
+    static bool StashOpen()
+    {
+        if (menuSince < 0)
+        {
+            var common = EFT.UI.CommonUI.Instance;
+            if (Plugin.Scene != null || (common != null && common.MenuScreen != null && common.MenuScreen.isActiveAndEnabled))
+                menuSince = Time.realtimeSinceStartupAsDouble;
+        }
+
+        return menuSince >= 0 && Time.realtimeSinceStartupAsDouble - menuSince > 3;
+    }
+
     public static async void Poll()
     {
         if (InRaid)
@@ -3457,6 +3488,7 @@ public static class PrinterData
         {
             raid = false;
             Ready = false;
+            menuSince = -1;
             nextPoll = Time.realtimeSinceStartupAsDouble + 5;
         } // the profile is read anew first
 
@@ -3491,7 +3523,9 @@ public static class PrinterData
             // a finished print rests on the bed until it is taken. Only what lies on no bed goes to the stash by itself:
             // shredded filament, returned parts, and a print the next one has pushed off
             var off = Jobs.Where(j => j.LeftThen <= 0 && !PrintView.Rests(j)).Select(j => j.Id).ToArray();
-            if (ok && deliverable && off.Length > 0 && !Busy && !InRaid)
+            if (ok && off.Length > 0 && !StashOpen())
+                nextPoll = Math.Min(nextPoll, Time.realtimeSinceStartupAsDouble + 3);
+            else if (ok && deliverable && off.Length > 0 && !Busy && !InRaid)
             {
                 Run(() => Order("deliver", new() { ["Order"] = string.Join(",", off) }));
                 nextPoll = Math.Max(nextPoll, Time.realtimeSinceStartupAsDouble + 10);
@@ -6876,10 +6910,10 @@ sealed class PrinterItemPrompt : ModulePatch
         for (var i = __result.Actions.Count - 1; i >= 0; i--)
             if (__result.Actions[i].Name is not ("Take" or "Examine"))
                 __result.Actions.RemoveAt(i);
-        // the game's own words when there is nowhere to put it. The list stays, empty: the prompt counts it before it shows the
-        // error
+        // It only goes on the back, which the game's own "No Space" does not say. The list stays, empty: the prompt counts it
+        // before it shows the error
         if (__result.Actions.Count == 0)
-            __result.Error = string.Format("No Space ({0})".Localized(), lootItemName.Localized());
+            __result.Error = "Needs an empty backpack slot";
     }
 }
 
@@ -7219,6 +7253,26 @@ sealed class SpoolTimePatch : ModulePatch
             && consumer.Consumption < Mathf.Epsilon
             && Plugin.IsPrinter(consumer.TryCast<AirFilteringUnitBehaviour>()?.Data?.Template))
             __instance._timePanel?.SetActive(false);
+    }
+}
+
+// A slot hidden by the menu before its first frame has never run Awake, which is where it gets its tooltip. Closing it threw in
+// the middle of the page change, and the upgrade page stayed empty.
+sealed class SpoolClosePatch : ModulePatch
+{
+    protected override System.Reflection.MethodBase GetTargetMethod()
+        => AccessTools.Method(typeof(EFT.UI.FuelSelectionCell), nameof(EFT.UI.FuelSelectionCell.Close));
+
+    [PatchPrefix]
+    static void Prefix(EFT.UI.FuelSelectionCell __instance)
+    {
+        var context = EFT.UI.ItemUiContext.Instance;
+        if (context == null)
+            return;
+        if (__instance._tooltip == null)
+            __instance._tooltip = context.Tooltip;
+        if (__instance._context == null)
+            __instance._context = context;
     }
 }
 
@@ -8540,7 +8594,14 @@ static class PrinterTabs
         ["bb5401bb24b98f09dac0a26f"] = 1,
         ["b82baba70e9c50f2b8690bfb"] = 1,
         ["4e2950cb61b67069aff1f2be"] = 1,
-        ["21e09db0e47d54b6a5d1f460"] = 1
+        ["21e09db0e47d54b6a5d1f460"] = 1,
+        ["413080bafce2ac1857b6bbae"] = 1,
+        ["53c92359e4e0217df52ceb2d"] = 1,
+        ["02ebd9785596393a92d543e3"] = 1,
+        ["393892f098276cfd4fe5afb5"] = 1,
+        ["34ab36c27ea38243227b23b2"] = 1,
+        ["e4895c2eb734ddd3107faae8"] = 1,
+        ["df378dd360188cc9b6bf104a"] = 1
     }; // recipe -> colour regions (1, or 2 with grip panels)
     const float Bed = 0.256f, Gap = 0.008f;
 
@@ -14334,7 +14395,23 @@ static class PrinterMenuView
             return;
         // Leave any newer height chosen by the stock area screen alone.
         if (Mathf.Abs(window._contentLayout.preferredHeight - forcedContent) <= 0.5f)
-            window._contentLayout.preferredHeight = savedContent;
+            window._contentLayout.preferredHeight = OwnHeight();
+    }
+
+    // the height the stock screen gives the page it shows now. The one read before the menu opened belongs to another page,
+    // and put back under the upgrade page it left no room for its text
+    static float OwnHeight()
+    {
+        var page = window._currentState == ELevelType.Next ? window._nextStageContainer : window._currentStageContainer;
+        var height = page != null ? page.rect.height : 0f;
+        return height > 1f ? Mathf.Min(height + AreaScreenSubstrate.CONTENT_HEIGHT_DELTA, wasMax) : savedContent;
+    }
+
+    // The next level's page is up and the menu only fades out behind it: the window is the game's again.
+    static bool Leaving()
+    {
+        var screen = window != null ? window : panel.GetComponentInParent<AreaScreenSubstrate>();
+        return screen != null && screen._currentState == ELevelType.Next;
     }
 
     static void Shrink()
@@ -14479,6 +14556,13 @@ static class PrinterMenuView
             return;
         try
         {
+            if (Leaving())
+            {
+                fitOnResume = true;
+                Shrink();
+                return;
+            }
+
             if (fitOnResume || measureSlots || fittedSlots != PrinterMenu.KeepsSlots || UnityEngine.Time.frameCount % 15 == 0)
             {
                 Fit();

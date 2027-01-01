@@ -121,6 +121,7 @@ public sealed class RimfireCompatibility(TemplateTable templates) : IOnLoad
 {
     static readonly MongoId Ammo = new("5485a8684bdc2da71d8b4567");
     static readonly MongoId Standard = new("ad683cd5bdf05f1eb56f903a");
+    static readonly MongoId CzechStandard = new("6b4c5a000000000000002526");
     static readonly string[] AdditionalRounds =
     [
         "2b6a06054693ed3fa9c47542",
@@ -131,6 +132,31 @@ public sealed class RimfireCompatibility(TemplateTable templates) : IOnLoad
         "69504d179eec4a16c140f8df",
         "b972903f30708cd41c8265ba",
         "e8e8cdc108d343708aa07b2d",
+        "6b4c5a000000000000002526", // Czech Guns, S&B Club
+        "6b4c5a000000000000002527", // S&B HV
+        "6b4c5a000000000000002528", // S&B HV HP
+        "6b4c5a000000000000002529", // S&B Subsonic
+        "6b4c5a00000000000000252a", // CCI Stinger
+    ];
+
+    // The CZ 457 rifles and magazines of Czech Guns take our rounds as well.
+    static readonly string[] CzechItems =
+    [
+        "6b4c5a000000000000002510",
+        "6b4c5a000000000000002610",
+        "6b4c5a000000000000002710",
+        "6b4c5a000000000000002810",
+        "6b4c5a000000000000002523",
+        "6b4c5a000000000000002524",
+    ];
+    static readonly string[] OurRounds =
+    [
+        "ad683cd5bdf05f1eb56f903a",
+        "94e45430a43c744d30fe0b7d",
+        "da1ba2052e34e70c859b659b",
+        "ef369e2679b0971204209033",
+        "c2a2a3053cf291278ddf6d73",
+        "3d95fa3a55248ec034fae38c",
     ];
     static readonly string[] OurItems =
     [
@@ -148,26 +174,28 @@ public sealed class RimfireCompatibility(TemplateTable templates) : IOnLoad
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
-        var extra = AdditionalRounds.Select(id => new MongoId(id)).Where(id => templates.Items.TryGetValue(id, out var item)
+        Accept(OurItems, AdditionalRounds, Standard);
+        Accept(CzechItems, OurRounds, CzechStandard);
+        return Task.CompletedTask;
+    }
+
+    // adds the rounds the game knows to the chambers and magazines that already take the usual one
+    void Accept(string[] targets, string[] rounds, MongoId usual)
+    {
+        var extra = rounds.Select(id => new MongoId(id)).Where(id => templates.Items.TryGetValue(id, out var item)
             && item.Parent == Ammo
             && item.Properties?.Caliber == "Caliber22LR").ToArray();
         if (extra.Length == 0)
-            return Task.CompletedTask;
+            return;
 
-        foreach (var id in OurItems)
+        foreach (var id in targets)
         {
             if (!templates.Items.TryGetValue(new MongoId(id), out var item) || item.Properties == null)
                 continue;
-            foreach (var chamber in item.Properties.Chambers ?? [])
-                foreach (var slotFilter in chamber.Properties?.Filters ?? [])
-                    if (slotFilter.Filter?.Contains(Standard) == true)
-                        slotFilter.Filter.UnionWith(extra);
-            foreach (var stack in item.Properties.Cartridges ?? [])
-                foreach (var slotFilter in stack.Properties?.Filters ?? [])
-                    if (slotFilter.Filter?.Contains(Standard) == true)
+            foreach (var slot in (item.Properties.Chambers ?? []).Concat(item.Properties.Cartridges ?? []))
+                foreach (var slotFilter in slot.Properties?.Filters ?? [])
+                    if (slotFilter.Filter?.Contains(usual) == true)
                         slotFilter.Filter.UnionWith(extra);
         }
-
-        return Task.CompletedTask;
     }
 }

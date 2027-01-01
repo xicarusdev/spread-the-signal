@@ -480,7 +480,7 @@ public static partial class Printer
         + """{"t":"c603967716a93a32f05e2820","r":"88f31a597181e5d108fba1e3","f":"SL-308 V3.9 printed LR-308","""
         + "\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"ff10658a6896d83bfec7fb3e","r":"393892f098276cfd4fe5afb5","""
-        + "\"f\":\"Hoffman Tactical Stock System V1.9\",\"l\":\"\",\"k\":0,\"h\":{}},"
+        + "\"f\":\"Hoffman Tactical Stock System V1.9\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"083cd9e2b0cb639b3cf172df","r":"5bd903baf87efdf8200164de","""
         + "\"f\":\"STNKR 7.9 inch printed M-LOK handguard\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"82c3e14b032f3148e2da91e9","r":"6e62edab94d9c30d8819cd28","""
@@ -490,7 +490,7 @@ public static partial class Printer
         + """{"t":"8b109a53834374e52de1853c","r":"08bc0e67dac108e3b6ff03bb","f":"FFFTech Typewriter foregrip","""
         + "\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"112e2ca3995da8873f8db1d8","r":"34ab36c27ea38243227b23b2","""
-        + "\"f\":\"QwermMakes folding PDW foregrip\",\"l\":\"\",\"k\":0,\"h\":{}},"
+        + "\"f\":\"QwermMakes folding PDW foregrip\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"107464fcc6b64d9ed6cec8e5","r":"21e09db0e47d54b6a5d1f460","""
         + "\"f\":\"AR-15 Stubbs Customs LSW rifle length handguard\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"471879bccf6f5f713b7a7e18","r":"bb5401bb24b98f09dac0a26f","""
@@ -500,12 +500,12 @@ public static partial class Printer
         + """{"t":"3031e2c0531e1daef74039cd","r":"4e2950cb61b67069aff1f2be","""
         + "\"f\":\"AR-15 Ocean Juice AR-VAL fairing on a MK10 rifle length handguard\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"e8e0c46d28183a491bbf4297","r":"e4895c2eb734ddd3107faae8","""
-        + "\"f\":\"Blue Printz Tactical FOSS Dot reflex sight\",\"l\":\"\",\"k\":0,"
+        + "\"f\":\"Blue Printz Tactical FOSS Dot reflex sight\",\"l\":\"\",\"k\":1,"
         + "\"h\":{\"6389c70ca33d8c4cdf4932c6\":1,\"59e366c186f7741778269d85\":1,\"5672cb124bdc2d1a0f8b4568\":1,"
         + "\"59e35ef086f7741777737012\":1}"
         + """},"""
         + """{"t":"0e186aea34c10567558c07f3","r":"df378dd360188cc9b6bf104a","""
-        + "\"f\":\"PVS Nachtmahr printed thermal monocular\",\"l\":\"\",\"k\":0,"
+        + "\"f\":\"PVS Nachtmahr printed thermal monocular\",\"l\":\"\",\"k\":1,"
         + "\"h\":{\"5d0377ce86f774186372f689\":1,\"5d1b2ffd86f77425243e8d17\":1,\"6389c70ca33d8c4cdf4932c6\":1,"
         + "\"590a358486f77429692b2790\":1}"
         + """},"""
@@ -524,11 +524,11 @@ public static partial class Printer
         + """{"t":"354216558a29d4d275914045","r":"93e725e5930bf4e58f1e0745","""
         + "\"f\":\"Ruger 10/22 Guinea Pig XL .22 LR bullpup rifle\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"bae377bf256136ea9f10471c","r":"413080bafce2ac1857b6bbae","f":"Not-A-Glock .22 LR pistol","""
-        + "\"l\":\"\",\"k\":0,\"h\":{}},"
+        + "\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"cfef06faa528d35272a66518","r":"53c92359e4e0217df52ceb2d","""
-        + "\"f\":\"Not-A-Glock .22 LR printed slide\",\"l\":\"\",\"k\":0,\"h\":{}},"
+        + "\"f\":\"Not-A-Glock .22 LR printed slide\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"4fe065c3f69c3330cce6930b","r":"02ebd9785596393a92d543e3","""
-        + "\"f\":\"Not-A-Glock .22 LR 10-round magazine\",\"l\":\"\",\"k\":0,\"h\":{}},"
+        + "\"f\":\"Not-A-Glock .22 LR 10-round magazine\",\"l\":\"\",\"k\":1,\"h\":{}},"
         + """{"t":"e7d104f6b317706793b6d9e2","r":"b2da1d37da8ae87d266ba54e","f":"Uranium Glass","l":"","k":0,"""
         + "\"h\":{\"590de7e986f7741b096e5f32\":1,\"5d0379a886f77420407aa271\":1,\"5d6fc87386f77449db3db94e\":1}},"
         + """{"t":"8cf3e5e4e71df2d5912903c4","r":"2e9dbce4f0b8c6da79a5f2b3","f":"Icarus","l":"","k":0,"""
@@ -3512,7 +3512,8 @@ public static partial class Printer
     const int MaxMixes = 6;
     const string Plain = "plablack"; // shown when the player has no filament at all: cheap, sold from the start, any printer takes it
 
-    // the colour the player set, else one there is enough of (one the parts have items for first, then whichever is most)
+    // the colour the player set, else one there is enough of: what is loaded in the printer first, then one the parts have
+    // items for, then whichever is most
     static Choice Pick(List<Choice> choices, string? set, Stock stock, int modules, bool explicitRequest = false)
     {
         // Auto can recover from a remembered level-two choice. Never substitute an
@@ -3522,8 +3523,13 @@ public static partial class Printer
             && (explicitRequest || ModuleReason(chosen.Spools, modules) == null))
             return chosen;
         double Have(Choice c) => c.Spools.Min(stock.Grams);
+        bool InPrinter(Choice c) => c.Spools.All(t => stock.Spools.Any(s => s.Loaded != null && s.Tpl == t && s.Grams > 0));
         var can = choices.Where(c => ModuleReason(c.Spools, modules) == null).DefaultIfEmpty(choices[0]).ToList();
-        return can.Where(c => Short(c, stock) <= 0).OrderBy(c => c.Painted).ThenByDescending(Have).FirstOrDefault()
+        return can.Where(c => Short(c, stock) <= 0)
+                .OrderByDescending(InPrinter)
+                .ThenBy(c => c.Painted)
+                .ThenByDescending(Have)
+                .FirstOrDefault()
             ?? can.OrderByDescending(Have)
                 .ThenBy(c => c.Painted)
                 .ThenBy(c => c.Id == Plain ? 0 : c.Id == "recycled" ? 2 : 1)
