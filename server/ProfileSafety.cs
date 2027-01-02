@@ -129,7 +129,7 @@ public static partial class Printer
         if (ReservationsUnknown(state) || Held(state, nameof(PrinterState.DryBox)))
             return false;
         var blocked = PourBlocks(pmc, state).ToHashSet();
-        var stock = Look(pmc, state);
+        var stock = Look(pmc, state, pinned: true); // picked by hand, and the game offers pinned spools
         var ids = new HashSet<MongoId>();
         foreach (var(key, row)in entries)
         {

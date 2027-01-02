@@ -969,13 +969,7 @@ public static partial class Printer
         if (full.CharacterData?.PmcData is not { } pmc || pmc.Hideout?.Areas == null || pmc.Hideout.Areas.Count == 0)
             throw new InvalidOperationException("Printer profile not ready.");
         var state = full.ExtensionData?.TryGetValue(Key, out var raw) == true ? ReadSections(full, pmc, raw) : null;
-        PrinterPatch.EnsurePrinter(
-            pmc,
-            state?.Jobs.Count > 0
-                || state?.Lost != null
-                || state is RetainedState { Rows.Count: > 0 }
-                || Held(state, nameof(PrinterState.Jobs)),
-            validateOnly: true);
+        PrinterPatch.EnsurePrinter(pmc, validateOnly: true);
         return state;
     }
 
@@ -1055,12 +1049,17 @@ public static partial class Printer
         {
             if (Paused(full))
                 throw new PausedPrinter();
-            var printerState = ReadState(full) ?? new PrinterState
+            var saved = ReadState(full);
+            var printerState = saved ?? new PrinterState
             {
                 Last = Now()
             };
             var pmc = full.CharacterData!.PmcData!;
             var botHideoutArea = PrinterPatch.CheckedArea(pmc);
+            // A save editor or another mod can drop our notes and keep the printer. Its level is the current kind, not the
+            // old one that the ladder below converts.
+            if (saved == null && botHideoutArea != null)
+                printerState.LadderVersion = 1;
             if (printerState.LadderVersion is < 0 or > 1
                 || printerState.Modules is < 0 or > 3
                 || printerState.Adding is < 0 or > 2
@@ -1074,9 +1073,19 @@ public static partial class Printer
                 throw new InvalidOperationException("Unreadable printer state. Original retained.");
             if (botHideoutArea == null)
             {
-                if (printerState.LadderVersion != 0 || printerState.Adding != 0 || printerState.Modules is> 0)
+                if (printerState.LadderVersion == 0 && (printerState.Adding != 0 || printerState.Modules is> 0))
                     throw new InvalidOperationException("Printer area missing. Check a backup.");
-                Backup(full);
+                // With our notes still there, the hideout was reset by something else. The printer can be built again.
+                // A new, empty area changes nothing that was there, so a backup that fails must not keep the printer away.
+                try
+                {
+                    Backup(full);
+                }
+                catch (BackupUnavailable)
+                {
+                    WarnOnce(full, "the profile backup", "The printer was added without one.");
+                }
+
                 PrinterPatch.EnsurePrinter(pmc);
                 printerState.LadderVersion = 1;
                 BackupReady(full, pmc);
@@ -1154,34 +1163,24 @@ public static partial class Printer
     // Stock StartUpgrade removes whole non-money items one by one without comparing
     // them with the stage. Validate the entire list first. Normal item references have
     // only id and count. The inventory, not optional client _tpl, identifies each part.
+    // The game has checked the requirements itself and runs the timer even after a refusal here, which ends in a level only
+    // the screen knows about. So this refuses nothing the game offers by its own rules: pinned parts are fine, and another
+    // mod may have taken requirements away. It only guards what the player would lose.
+    // Part of a stack is taken here, because SPT would remove the whole stack for it.
     static bool NativeBill(PmcData pmc, HideoutUpgradeRequestData request, Stage plan)
     {
-        if (request.Items is not { Count: > 0 } items
-            || plan.Requirements == null
-            || !double.IsFinite(plan.ConstructionTime)
-            || plan.ConstructionTime < 0)
-            return false;
+        var items = request.Items ?? new();
         var need = new Dictionary<string, int>();
-        foreach (var stageRequirement in plan.Requirements)
-        {
-            if (stageRequirement.Type == "Area")
-            {
-                if (stageRequirement.AreaType is not int number
-                    || stageRequirement.RequiredLevel is not int minimum
-                    || pmc.Hideout?.Areas?.Any(a => (int)a.Type == number && a.Level >= minimum) != true)
-                    return false;
-            }
-            else if (stageRequirement.Type == "Item" && stageRequirement.Count is int count && count > 0)
+        foreach (var stageRequirement in plan.Requirements ?? new())
+            if (stageRequirement.Type == "Item" && stageRequirement.Count is int count && count > 0)
             {
                 var tpl = stageRequirement.TemplateId.ToString();
                 need[tpl] = checked(need.GetValueOrDefault(tpl) + count);
             }
-            else
-                return false;
-        }
 
-        var stock = Look(pmc);
+        var inventory = pmc.Inventory?.Items ?? new();
         var used = new HashSet<MongoId>();
+        var split = new List<(HideoutItem Part, Item Stack)>();
         foreach (var part in items)
         {
             if (part == null
@@ -1189,21 +1188,31 @@ public static partial class Printer
                 || part.Count is not double count
                 || !(count >= 1 && count <= int.MaxValue && count == Math.Truncate(count)))
                 return false;
-            var actual = pmc.Inventory?.Items?.FirstOrDefault(i => i.Id == part.Id);
+            var actual = inventory.FirstOrDefault(i => i?.Id == part.Id);
             if (actual == null
-                || (actual.Upd?.StackObjectsCount ?? 1) != count
+                || (actual.Upd?.StackObjectsCount ?? 1) < count
+                || actual.Upd?.PinLockState == PinLockState.Locked
                 || (!part.Template.Equals(default(MongoId)) && part.Template != actual.Template))
                 return false;
             var tpl = actual.Template.ToString();
             if (!need.TryGetValue(tpl, out var required)
                 || count > required
-                || stock.Kids.ContainsKey(actual.Id.ToString())
-                || stock.Loose.GetValueOrDefault(tpl)?.Any(i => ReferenceEquals(i, actual)) != true)
+                || inventory.Any(i => i?.ParentId == actual.Id.ToString()))
                 return false;
             need[tpl] -= (int)count;
+            if (actual.Upd?.StackObjectsCount > count)
+                split.Add((part, actual));
         }
 
-        return need.Values.All(n => n == 0);
+        // Nothing is taken before every part has passed.
+        foreach (var (part, stack) in split)
+        {
+            stack.Upd!.StackObjectsCount -= part.Count;
+            items.Remove(part);
+        }
+
+        request.Items = items;
+        return true;
     }
 
     public static bool NativeStart(
@@ -1229,7 +1238,7 @@ public static partial class Printer
                 return NativeError(output, "Upgrade unavailable");
             var plan = Hideout.Areas.FirstOrDefault(a => a.Type == area.Type)?.Stages?.GetValueOrDefault((Level(pmcData) + 1).ToString());
             if (plan == null || !NativeBill(pmcData, request, plan))
-                return NativeError(output, "Use loose, empty, unpinned parts");
+                return NativeError(output, "Use empty, unlocked parts");
             return true;
         }
         catch (Exception)
@@ -1287,10 +1296,7 @@ public static partial class Printer
                 || !TryPrepare(full))
                 return NativeError(output, "Check printer backup");
             var area = Area(pmcData);
-            if (area?.Constructing == true
-                && area.CompleteTime is> 0
-                && area.CompleteTime <= Now()
-                && area.Level is 0 or 1 or 2 or 3)
+            if (area?.Constructing == true && area.Level is 0 or 1 or 2 or 3)
                 return true;
             return NativeError(output, "Upgrade pending");
         }
@@ -1595,7 +1601,7 @@ public static partial class Printer
     static int Stack(Item i) => (int)Math.Max(1, i.Upd?.StackObjectsCount ?? 1);
     static double GramsOn(Upd? u) => u?.Resource?.Value is { } v ? double.IsFinite(v) ? Math.Clamp(v, 0, Full) : 0 : Full; // no amount written: a new, full spool
 
-    static Stock Look(PmcData pmc, PrinterState? st = null)
+    static Stock Look(PmcData pmc, PrinterState? st = null, bool pinned = false)
     {
         var stock = new Stock();
         foreach (var slot in SpoolSlots(pmc, st))
@@ -1671,7 +1677,9 @@ public static partial class Printer
             }
 
             stock.Everything.Add(i.Template.ToString());
-            if (i.Upd?.PinLockState is PinLockState.Locked or PinLockState.Pinned || !Loose(i, 0))
+            if (i.Upd?.PinLockState == PinLockState.Locked
+                || (i.Upd?.PinLockState == PinLockState.Pinned && !pinned)
+                || !Loose(i, 0))
                 continue; // the player set it aside
             var tpl = i.Template.ToString();
             if (Filament.ContainsKey(tpl))

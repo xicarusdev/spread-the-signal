@@ -1728,23 +1728,36 @@ public static class PrinterPatch
         }
     }
 
-    public static void EnsurePrinter(PmcData pmc, bool pending = false, bool validateOnly = false)
+    // The server only starts when area 28 is our printer, so an unmarked one in a save is ours too. Another mod that builds
+    // every area, or a save editor, leaves the mark out. Someone else's mark is never replaced.
+    static bool Owned(SPTarkov.Server.Core.Models.Eft.Common.Tables.BotHideoutArea area)
+    {
+        const string owner = "xicarusPrinterArea";
+        if (area.ExtensionData?.GetValueOrDefault(owner) is { } mark)
+            return mark.ToString() == PrinterArea.Template;
+        area.ExtensionData ??= new();
+        area.ExtensionData[owner] = PrinterArea.Template;
+        return true;
+    }
+
+    public static void EnsurePrinter(PmcData pmc, bool validateOnly = false)
     {
         const string owner = "xicarusPrinterArea";
         var areas = pmc.Hideout!.Areas!;
         var found = areas.Where(a => (int)a.Type == PrinterArea.Number).ToList();
         var tree = areas.Where(a => (int)a.Type == 21).ToList();
         if (tree.Count > 1
-            || tree.Any(a => a.Level > 1 || a.Slots?.Count > 0 || (a.LastRecipe is { } last && IsPrint(last.ToString()))))
+            || tree.Any(a => a.Slots?.Any(s => s?.Items?.Any(i => IsFilament(i.Template.ToString())) == true) == true
+                || (a.LastRecipe is { } last && IsPrint(last.ToString()))))
             throw new InvalidOperationException("Legacy printer or modified tree detected on area 21. Keep your original save and migrate a backup before using this build.");
         if (found.Count > 1
-            || found.Any(a => a.ExtensionData?.GetValueOrDefault(owner)?.ToString() != PrinterArea.Template
+            || found.Any(a => !Owned(a)
                 || a.Level == null
                 || a.Level < 0
                 || a.Level > 4))
             throw new InvalidOperationException("Unrecognized printer area 28 in this profile. No automatic conversion attempted.");
-        if ((pending || pmc.Hideout.Production?.Keys.Any(k => IsPrint(k.ToString())) == true)
-            && (found.Count == 0 || found[0].Level == 0))
+        // Jobs of our own wait in the save until the printer is built again. Only an old hideout production can not.
+        if (pmc.Hideout.Production?.Keys.Any(k => IsPrint(k.ToString())) == true && (found.Count == 0 || found[0].Level == 0))
             throw new InvalidOperationException("Printer jobs without a built, owned printer. Migrate a backup before loading this profile.");
         if (validateOnly)
             return; // The target level is resolved before slot validation.
@@ -1769,7 +1782,7 @@ public static class PrinterPatch
         var area = pmc.Hideout?.Areas?.SingleOrDefault(a => (int)a.Type == PrinterArea.Number);
         if (area == null)
             return null;
-        if (area.ExtensionData?.GetValueOrDefault("xicarusPrinterArea")?.ToString() != PrinterArea.Template
+        if (!Owned(area)
             || area.Level is null or < 0 or > 4)
             throw new InvalidOperationException("Unrecognized printer area 28 in this profile.");
         return area;

@@ -26,6 +26,6 @@ The build is deterministic. With the SDK version above and SPT 5.0.0 it gives th
 |---|---|
 | `xicarus-printer.dll` | `05ba81206a10f34fffc3be8816644b4c972718474b9516fd2c71860b58645d7e` |
 | `xicarus-poser.dll` | `acd143045734c457250d5436050dba9d48c0a2b5c7e034aa934577a07b866436` |
-| `SpreadTheSignal.dll` | `d43d404b7153bbb801b76e23706917e09e525386b0d5fdea93dc411258155672` |
+| `SpreadTheSignal.dll` | `dfd494a5c2ece522afd1061a6f8e50f7aa9c8e97dd2a6271614b9e0f67cab493` |
 
 The code is under the [MIT license](LICENSE). Models, textures and game files are not part of this repository.
